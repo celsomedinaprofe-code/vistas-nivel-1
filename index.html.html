@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evaluación de Vistas 3D - Tecnología (24 Piezas)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js para renderizado 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- SheetJS (XLSX) para exportar las calificaciones a Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .grid-canvas {
+            touch-action: none;
+            cursor: crosshair;
+            background-color: #ffffff;
+            border-radius: 0.75rem;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.05);
+        }
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Barra Superior -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-md shadow-indigo-200">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Tecnología • Vistas Ortogonales</h1>
+                    <p class="text-xs text-slate-500 font-medium">12 piezas (3×3) + 12 piezas (4×4) • Ángulos rectos</p>
+                </div>
+            </div>
+
+            <!-- Datos del Alumno y Nota Global -->
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                    <label for="student-name" class="text-xs font-bold text-slate-500 uppercase">Alumno:</label>
+                    <input id="student-name" type="text" placeholder="Nombre y apellidos..." class="bg-transparent text-sm font-semibold text-slate-800 focus:outline-none w-40 sm:w-52" />
+                </div>
+
+                <div class="flex items-center gap-2 bg-indigo-50 px-3.5 py-1.5 rounded-xl border border-indigo-200">
+                    <span class="text-xs font-bold text-indigo-700">Nota Media:</span>
+                    <span id="global-grade-badge" class="text-base font-extrabold text-indigo-900">0.00 / 10</span>
+                </div>
+
+                <button id="btn-report" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm shadow-sm transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    Mis Notas
+                </button>
+            </div>
+        </div>
+
+        <!-- Selector rápido de las 24 Piezas -->
+        <div class="bg-slate-50 border-t border-slate-200 px-4 py-2 overflow-x-auto">
+            <div class="max-w-7xl mx-auto flex items-center gap-1.5 min-w-max" id="piece-pills">
+                <!-- 24 botones generados dinámicamente -->
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 no-print">
+        
+        <!-- Encabezado de la Pieza Actual -->
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-5 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center gap-3">
+                <span id="exercise-badge" class="px-3 py-1 bg-indigo-100 text-indigo-700 font-extrabold text-sm rounded-lg">
+                    Pieza 1 de 24
+                </span>
+                <h2 id="exercise-title" class="text-base sm:text-lg font-bold text-slate-800">Escalón recto transversal</h2>
+                <span id="piece-score-pill" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
+                    Sin evaluar
+                </span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btn-prev" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-semibold text-sm flex items-center gap-1 transition disabled:opacity-40">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    Anterior
+                </button>
+                <button id="btn-next" class="px-3 py-2 rounded-xl bg-slate-800 text-white hover:bg-slate-700 font-semibold text-sm flex items-center gap-1 transition disabled:opacity-40">
+                    Siguiente
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Grid Principal: Visor 3D Isométrico Fijo + Cuadrículas 4x4 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Panel Isométrico Fijo (5 columnas) -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm">Perspectiva Isométrica (Fija)</h3>
+                        <p id="mesh-subtitle" class="text-xs text-slate-500">La <span class="text-emerald-600 font-bold">flecha verde</span> señala el Alzado • Malla 3×3×3</p>
+                    </div>
+                </div>
+
+                <div id="canvas-3d-container" class="relative w-full h-72 sm:h-80 lg:h-[410px] bg-gradient-to-b from-slate-50 to-slate-100">
+                    <div class="absolute bottom-3 left-3 right-3 flex flex-wrap justify-between items-center gap-2 pointer-events-none">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/95 backdrop-blur text-xs font-bold text-emerald-700 shadow-sm border border-emerald-200">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            Alzado (Frente)
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/95 backdrop-blur text-xs font-medium text-slate-600 shadow-sm border border-slate-200">
+                            Cada cuadro = 1 unidad
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel de Dibujo Técnico Diédrico (7 columnas) -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 flex flex-col">
+                
+                <!-- Barra de Herramientas -->
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">Trazo:</span>
+                        <button id="tool-solid" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition bg-slate-900 text-white shadow-sm">
+                            <span class="w-4 h-0.5 bg-current inline-block"></span>
+                            Arista Visible
+                        </button>
+                        <button id="tool-dashed" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200">
+                            <span class="w-4 h-0.5 border-b-2 border-dashed border-current inline-block"></span>
+                            Arista Oculta
+                        </button>
+                    </div>
+
+                    <button id="btn-clear" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        Limpiar Cuadrículas
+                    </button>
+                </div>
+
+                <!-- Disposición Europea de las 3 Vistas (4x4) -->
+                <div class="grid grid-cols-2 gap-4 sm:gap-7 max-w-lg mx-auto w-full my-auto">
+                    
+                    <!-- ALZADO (Arriba Izquierda) -->
+                    <div class="flex flex-col items-center">
+                        <div class="w-full aspect-square max-w-[205px] relative">
+                            <canvas id="canvas-alzado" class="grid-canvas w-full h-full border-2 border-slate-200"></canvas>
+                        </div>
+                        <div class="mt-2 flex items-center gap-1.5">
+                            <span class="font-bold italic text-slate-800 text-sm sm:text-base">alzado</span>
+                            <span id="status-alzado" class="text-xs font-bold"></span>
+                        </div>
+                    </div>
+
+                    <!-- PERFIL (Arriba Derecha) -->
+                    <div class="flex flex-col items-center">
+                        <div class="w-full aspect-square max-w-[205px] relative">
+                            <canvas id="canvas-perfil" class="grid-canvas w-full h-full border-2 border-slate-200"></canvas>
+                        </div>
+                        <div class="mt-2 flex items-center gap-1.5">
+                            <span class="font-bold italic text-slate-800 text-sm sm:text-base">perfil</span>
+                            <span id="status-perfil" class="text-xs font-bold"></span>
+                        </div>
+                    </div>
+
+                    <!-- PLANTA (Abajo Izquierda) -->
+                    <div class="flex flex-col items-center">
+                        <div class="w-full aspect-square max-w-[205px] relative">
+                            <canvas id="canvas-planta" class="grid-canvas w-full h-full border-2 border-slate-200"></canvas>
+                        </div>
+                        <div class="mt-2 flex items-center gap-1.5">
+                            <span class="font-bold italic text-slate-800 text-sm sm:text-base">planta</span>
+                            <span id="status-planta" class="text-xs font-bold"></span>
+                        </div>
+                    </div>
+
+                    <!-- Panel de Criterios de Evaluación y Leyenda -->
+                    <div class="flex flex-col justify-center p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
+                        <div class="font-bold text-slate-800">Criterio de Calificación</div>
+                        <p class="leading-relaxed">Cada vista vale <strong>3,33 puntos</strong> (total 10 pts por pieza). Incluye aristas visibles y ocultas.</p>
+                        <div id="legend-errors" class="hidden pt-2 border-t border-slate-200 space-y-1">
+                            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Trazo correcto
+                            </div>
+                            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Trazo sobrante / erróneo
+                            </div>
+                            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600">
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Trazo faltante
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Botones de Corrección -->
+                <div class="mt-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div id="lock-notice" class="hidden items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        Pieza corregida y bloqueada (no modificable)
+                    </div>
+
+                    <button id="btn-check" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:shadow-none disabled:cursor-not-allowed text-white font-bold text-sm shadow-md shadow-emerald-200 transition flex items-center gap-2 ml-auto">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        Corregir y Puntuar Pieza
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL DE BOLETÍN DE CALIFICACIONES (24 PIEZAS) -->
+    <div id="report-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
+            <div class="p-6 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">Tecnología • Evaluación de Vistas Diédricas</span>
+                    <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5" id="report-student-title">Alumno/a: Sin especificar</h2>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-white/10 px-4 py-2 rounded-2xl text-right">
+                        <div class="text-xs text-slate-300">Calificación Final</div>
+                        <div id="report-final-grade" class="text-2xl font-black text-emerald-400">0.00 / 10</div>
+                    </div>
+                    <button id="btn-close-report" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition no-print">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-6 max-h-[65vh] overflow-y-auto">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                        <div class="text-xs text-slate-500 font-semibold">Piezas Evaluadas</div>
+                        <div id="stat-evaluated" class="text-xl font-extrabold text-slate-800 mt-0.5">0 / 24</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                        <div class="text-xs text-emerald-700 font-semibold">Piezas Perfectas (10)</div>
+                        <div id="stat-perfect" class="text-xl font-extrabold text-emerald-800 mt-0.5">0</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200">
+                        <div class="text-xs text-indigo-700 font-semibold">Media Alzado / Perfil / Planta</div>
+                        <div id="stat-views-avg" class="text-sm font-extrabold text-indigo-900 mt-1">0.0 / 0.0 / 0.0</div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+                        <div class="text-xs text-amber-700 font-semibold">Estado Global</div>
+                        <div id="stat-status" class="text-base font-extrabold text-amber-900 mt-0.5">En progreso</div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-xs uppercase">
+                                <th class="py-3 px-4 font-bold">Nº</th>
+                                <th class="py-3 px-4 font-bold">Pieza</th>
+                                <th class="py-3 px-4 font-bold text-center">Alzado (3,33)</th>
+                                <th class="py-3 px-4 font-bold text-center">Perfil (3,33)</th>
+                                <th class="py-3 px-4 font-bold text-center">Planta (3,33)</th>
+                                <th class="py-3 px-4 font-bold text-right">Nota Pieza</th>
+                            </tr>
+                        </thead>
+                        <tbody id="report-table-body" class="divide-y divide-slate-200">
+                            <!-- Filas generadas dinámicamente -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+                <button id="btn-grade-all" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm transition">
+                    Corregir y Bloquear Todas
+                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="window.print()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-bold text-xs sm:text-sm transition">
+                        Imprimir / PDF
+                    </button>
+                    <button id="btn-close-report-2" class="px-4 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs sm:text-sm">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificación Flotante -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * ============================================================================
+         * CONFIGURACIÓN DE GOOGLE SHEETS (CONECTADO CON TU HOJA DE CÁLCULO)
+         * ============================================================================
+         */
+        const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyZ8nLlOxF3i2QCWOSCqQqfbwULuOgJO-fwlZ6i-p_Rx_6TRXfjoEC1XAtv8YmAFYPJ1A/exec";
+        const COLLECTION_ID = "Nivel_1_Ortogonal_24_Piezas";
+
+        // Identificador único de sesión del alumno para actualizar su misma fila en Sheets
+        const studentSessionId = 'alu_' + Math.random().toString(36).substring(2, 10);
+
+        async function syncStudentProgressToGoogleSheets() {
+            const studentNameInput = document.getElementById('student-name').value.trim();
+            if (!studentNameInput) return;
+
+            if (!GOOGLE_SHEETS_WEBHOOK_URL || GOOGLE_SHEETS_WEBHOOK_URL.includes("PEGA_AQUI")) {
+                console.warn("Falta configurar GOOGLE_SHEETS_WEBHOOK_URL para enviar las notas a Google Sheets.");
+                return;
+            }
+
+            let totalSum = 0;
+            let evaluatedCount = 0;
+            const pieceScores = [];
+
+            EXERCISES.forEach(ex => {
+                const g = pieceGrades[ex.id];
+                if (g.evaluated) {
+                    evaluatedCount++;
+                    totalSum += g.total;
+                    pieceScores.push(g.total.toFixed(2).replace('.', ','));
+                } else {
+                    pieceScores.push("");
+                }
+            });
+
+            const finalAvg = (totalSum / EXERCISES.length).toFixed(2).replace('.', ',');
+
+            const payload = {
+                sessionId: studentSessionId,
+                collection: COLLECTION_ID,
+                studentName: studentNameInput,
+                evaluatedCount: `${evaluatedCount} / 24`,
+                averageGrade: finalAvg,
+                updatedAt: new Date().toLocaleString('es-ES'),
+                scores: pieceScores
+            };
+
+            try {
+                await fetch(GOOGLE_SHEETS_WEBHOOK_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+            } catch (err) {
+                console.error("Error enviando datos a Google Sheets:", err);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 1. MOTOR DE GEOMETRÍA ORTOGONAL (MALLAS 3x3x3 Y 4x4x4 EN ÁNGULO RECTO)
+         * ============================================================================
+         */
+        function createOrthogonalPolyhedron(primitives, gridSize) {
+            const faces = [];
+            const vox = Array.from({ length: gridSize }, () =>
+                Array.from({ length: gridSize }, () => Array(gridSize).fill(false))
+            );
+
+            primitives.forEach(p => {
+                const [x0, y0, z0, x1, y1, z1] = p.coords;
+                faces.push({ verts: [[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[x1,y0,z0]], normal: [0,0,-1] });
+                faces.push({ verts: [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]], normal: [0,0,1] });
+                faces.push({ verts: [[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]], normal: [-1,0,0] });
+                faces.push({ verts: [[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]], normal: [1,0,0] });
+                faces.push({ verts: [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], normal: [0,-1,0] });
+                faces.push({ verts: [[x0,y1,z0],[x0,y1,z1],[x1,y1,z1],[x1,y1,z0]], normal: [0,1,0] });
+
+                for (let x = x0; x < x1; x++) {
+                    for (let y = y0; y < y1; y++) {
+                        for (let z = z0; z < z1; z++) {
+                            if (x >= 0 && x < gridSize && y >= 0 && y < gridSize && z >= 0 && z < gridSize) {
+                                vox[x][y][z] = true;
+                            }
+                        }
+                    }
+                }
+            });
+
+            return { faces, vox, gridSize };
+        }
+
+        /**
+         * ============================================================================
+         * 2. LAS 24 PIEZAS EN ÁNGULO RECTO:
+         *    - PIEZAS 1 A 12: CUADRÍCULA 3x3x3
+         *    - PIEZAS 13 A 24: CUADRÍCULA 4x4x4
+         * ============================================================================
+         */
+        const EXERCISES_DATA = [
+            // --- BLOQUE 1: 12 PIEZAS EN MALLA 3x3x3 ---
+            {
+                id: 1, gridSize: 3, title: "Pieza 1 (3×3): Escalón en L",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [0,1,0, 3,3,1] }
+                ]
+            },
+            {
+                id: 2, gridSize: 3, title: "Pieza 2 (3×3): Escalera de tres peldaños",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [0,1,0, 3,2,2] },
+                    { coords: [0,2,0, 3,3,1] }
+                ]
+            },
+            {
+                id: 3, gridSize: 3, title: "Pieza 3 (3×3): Resalte lateral escalonado",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [0,1,0, 3,3,1] },
+                    { coords: [2,1,1, 3,2,3] }
+                ]
+            },
+            {
+                id: 4, gridSize: 3, title: "Pieza 4 (3×3): Bloque en L con peldaño frontal",
+                prims: [
+                    { coords: [0,0,0, 2,3,3] },
+                    { coords: [2,0,0, 3,1,3] },
+                    { coords: [2,1,1, 3,2,3] }
+                ]
+            },
+            {
+                id: 5, gridSize: 3, title: "Pieza 5 (3×3): Puente con paso inferior",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [0,1,0, 1,3,1] },
+                    { coords: [2,1,0, 3,3,1] },
+                    { coords: [0,2,0, 3,3,1] }
+                ]
+            },
+            {
+                id: 6, gridSize: 3, title: "Pieza 6 (3×3): Base amplia con bloque posterior",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [1,1,0, 3,2,1] }
+                ]
+            },
+            {
+                id: 7, gridSize: 3, title: "Pieza 7 (3×3): Torre central sobre base",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [1,1,1, 2,3,2] }
+                ]
+            },
+            {
+                id: 8, gridSize: 3, title: "Pieza 8 (3×3): Respaldo con dado central",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [0,1,0, 3,3,1] },
+                    { coords: [1,1,1, 2,2,2] }
+                ]
+            },
+            {
+                id: 9, gridSize: 3, title: "Pieza 9 (3×3): Doble pared escalonada",
+                prims: [
+                    { coords: [0,0,0, 3,3,1] },
+                    { coords: [0,0,1, 2,2,3] }
+                ]
+            },
+            {
+                id: 10, gridSize: 3, title: "Pieza 10 (3×3): Esquina en tres alturas",
+                prims: [
+                    { coords: [0,0,0, 1,3,1] },
+                    { coords: [0,0,1, 1,2,2] },
+                    { coords: [0,0,2, 1,1,3] },
+                    { coords: [1,0,2, 3,1,3] }
+                ]
+            },
+            {
+                id: 11, gridSize: 3, title: "Pieza 11 (3×3): Respaldo almenado en U",
+                prims: [
+                    { coords: [0,0,0, 3,1,3] },
+                    { coords: [0,1,0, 1,3,1] },
+                    { coords: [2,1,0, 3,3,1] },
+                    { coords: [0,1,0, 3,2,1] }
+                ]
+            },
+            {
+                id: 12, gridSize: 3, title: "Pieza 12 (3×3): Horquilla con puente trasero",
+                prims: [
+                    { coords: [0,0,0, 1,3,3] },
+                    { coords: [2,0,0, 3,3,3] },
+                    { coords: [1,2,0, 2,3,1] }
+                ]
+            },
+
+            // --- BLOQUE 2: 12 PIEZAS EN MALLA 4x4x4 ---
+            {
+                id: 13, gridSize: 4, title: "Pieza 13 (4×4): Escalón doble en L",
+                prims: [
+                    { coords: [0,0,0, 4,2,4] },
+                    { coords: [0,2,0, 4,4,2] }
+                ]
+            },
+            {
+                id: 14, gridSize: 4, title: "Pieza 14 (4×4): Resalte central en T",
+                prims: [
+                    { coords: [0,0,0, 4,2,4] },
+                    { coords: [1,2,0, 3,4,4] }
+                ]
+            },
+            {
+                id: 15, gridSize: 4, title: "Pieza 15 (4×4): Escuadra con torre posterior",
+                prims: [
+                    { coords: [0,0,0, 4,1,4] },
+                    { coords: [0,1,0, 4,3,1] },
+                    { coords: [0,3,0, 2,4,1] }
+                ]
+            },
+            {
+                id: 16, gridSize: 4, title: "Pieza 16 (4×4): Base en L con cubo trasero",
+                prims: [
+                    { coords: [0,0,0, 4,1,2] },
+                    { coords: [0,0,2, 2,1,4] },
+                    { coords: [0,1,0, 2,3,2] }
+                ]
+            },
+            {
+                id: 17, gridSize: 4, title: "Pieza 17 (4×4): Base escalonada con respaldo",
+                prims: [
+                    { coords: [0,0,0, 4,1,2] },
+                    { coords: [0,0,2, 2,1,4] },
+                    { coords: [0,1,0, 3,3,1] },
+                    { coords: [0,3,0, 2,4,1] }
+                ]
+            },
+            {
+                id: 18, gridSize: 4, title: "Pieza 18 (4×4): Torre escalonada con saliente",
+                prims: [
+                    { coords: [0,0,0, 4,1,2] },
+                    { coords: [1,0,2, 3,1,4] },
+                    { coords: [0,1,0, 3,3,1] },
+                    { coords: [0,3,0, 2,4,1] }
+                ]
+            },
+            {
+                id: 19, gridSize: 4, title: "Pieza 19 (4×4): Base en U con respaldo alto",
+                prims: [
+                    { coords: [0,0,0, 4,1,2] },
+                    { coords: [0,0,2, 1,1,4] },
+                    { coords: [3,0,2, 4,1,4] },
+                    { coords: [0,1,0, 4,3,1] }
+                ]
+            },
+            {
+                id: 20, gridSize: 4, title: "Pieza 20 (4×4): Base en H con dos torres",
+                prims: [
+                    { coords: [0,0,0, 1,1,4] },
+                    { coords: [3,0,0, 4,1,4] },
+                    { coords: [1,0,1, 3,1,3] },
+                    { coords: [0,1,0, 1,2,2] },
+                    { coords: [3,1,0, 4,2,2] }
+                ]
+            },
+            {
+                id: 21, gridSize: 4, title: "Pieza 21 (4×4): Bloque con canal superior",
+                prims: [
+                    { coords: [0,0,0, 4,3,4] },
+                    { coords: [0,3,0, 1,4,4] },
+                    { coords: [3,3,0, 4,4,4] }
+                ]
+            },
+            {
+                id: 22, gridSize: 4, title: "Pieza 22 (4×4): Perfil doble T (I)",
+                prims: [
+                    { coords: [0,0,0, 4,1,4] },
+                    { coords: [1,1,0, 3,3,4] },
+                    { coords: [0,3,0, 4,4,4] }
+                ]
+            },
+            {
+                id: 23, gridSize: 4, title: "Pieza 23 (4×4): Canal profundo en U",
+                prims: [
+                    { coords: [0,0,0, 4,1,4] },
+                    { coords: [0,1,0, 1,4,4] },
+                    { coords: [3,1,0, 4,4,4] }
+                ]
+            },
+            {
+                id: 24, gridSize: 4, title: "Pieza 24 (4×4): Escalón con respaldo almenado",
+                prims: [
+                    { coords: [0,0,0, 4,2,4] },
+                    { coords: [0,2,0, 1,4,2] },
+                    { coords: [3,2,0, 4,4,2] }
+                ]
+            }
+        ];
+
+        /**
+         * ============================================================================
+         * 3. CÁLCULO EXACTO DE PROYECCIONES DIÉDRICAS (NxN: 3x3 O 4x4)
+         * ============================================================================
+         */
+        function computeViewsOrthogonal(poly) {
+            const { vox, gridSize: N } = poly;
+            const hasCell = (x, y, z) => {
+                if (x < 0 || x >= N || y < 0 || y >= N || z < 0 || z >= N) return false;
+                return vox[x][y][z];
+            };
+
+            function projectView(sampleFn) {
+                const edges = {};
+
+                // Segmentos horizontales (row: 0..N, col: 0..N-1)
+                for (let r = 0; r <= N; r++) {
+                    for (let c = 0; c < N; c++) {
+                        let found = false;
+                        for (let d = 0; d < N; d++) {
+                            const top = r > 0 ? sampleFn(c, r - 1, d) : false;
+                            const bot = r < N ? sampleFn(c, r, d) : false;
+                            if (top !== bot) {
+                                let topOcc = false, botOcc = false;
+                                for (let pd = 0; pd < d; pd++) {
+                                    if (r > 0 && sampleFn(c, r - 1, pd)) topOcc = true;
+                                    if (r < N && sampleFn(c, r, pd)) botOcc = true;
+                                }
+                                const type = (topOcc && botOcc) ? 'dashed' : 'solid';
+                                if (!found || type === 'solid') {
+                                    edges[`H_${r}_${c}`] = type;
+                                    found = true;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Segmentos verticales (row: 0..N-1, col: 0..N)
+                for (let r = 0; r < N; r++) {
+                    for (let c = 0; c <= N; c++) {
+                        let found = false;
+                        for (let d = 0; d < N; d++) {
+                            const left = c > 0 ? sampleFn(c - 1, r, d) : false;
+                            const right = c < N ? sampleFn(c, r, d) : false;
+                            if (left !== right) {
+                                let leftOcc = false, rightOcc = false;
+                                for (let pd = 0; pd < d; pd++) {
+                                    if (c > 0 && sampleFn(c - 1, r, pd)) leftOcc = true;
+                                    if (c < N && sampleFn(c, r, pd)) rightOcc = true;
+                                }
+                                const type = (leftOcc && rightOcc) ? 'dashed' : 'solid';
+                                if (!found || type === 'solid') {
+                                    edges[`V_${r}_${c}`] = type;
+                                    found = true;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return edges;
+            }
+
+            const maxIdx = N - 1;
+            const alzado = projectView((u, r, d) => hasCell(u, maxIdx - r, maxIdx - d));
+            const perfil = projectView((u, r, d) => hasCell(d, maxIdx - r, u));
+            const planta = projectView((u, r, d) => hasCell(u, maxIdx - d, r));
+
+            return { alzado, perfil, planta };
+        }
+
+        const EXERCISES = EXERCISES_DATA.map(item => {
+            const poly = createOrthogonalPolyhedron(item.prims, item.gridSize);
+            return {
+                ...item,
+                poly,
+                solution: computeViewsOrthogonal(poly)
+            };
+        });
+
+        /**
+         * ============================================================================
+         * 4. ESTADO DE LA APLICACIÓN Y SISTEMA DE CALIFICACIÓN
+         * ============================================================================
+         */
+        let currentIndex = 0;
+        let currentTool = 'solid';
+        let evaluationState = null;
+
+        const userDrawings = {};
+        const pieceGrades = {};
+        const pieceResultsCache = {};
+
+        EXERCISES.forEach(ex => {
+            userDrawings[ex.id] = { alzado: {}, perfil: {}, planta: {} };
+            pieceGrades[ex.id] = { evaluated: false, alzado: 0, perfil: 0, planta: 0, total: 0 };
+            pieceResultsCache[ex.id] = null;
+        });
+
+        /**
+         * ============================================================================
+         * 5. LIENZOS INTERACTIVOS DINÁMICOS (3x3 PARA PIEZAS 1-12, 4x4 PARA 13-24)
+         * ============================================================================
+         */
+        const PAD_RATIO = 0.14;
+        const canvases = {
+            alzado: document.getElementById('canvas-alzado'),
+            perfil: document.getElementById('canvas-perfil'),
+            planta: document.getElementById('canvas-planta')
+        };
+
+        function getCurrentGridN() {
+            return EXERCISES[currentIndex].gridSize;
+        }
+
+        function renderGrid2D(viewName) {
+            const canvas = canvases[viewName];
+            if (!canvas) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            const size = rect.width || 200;
+
+            canvas.width = size * dpr;
+            canvas.height = size * dpr;
+
+            const ctx = canvas.getContext('2d');
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            ctx.clearRect(0, 0, size, size);
+
+            const N = getCurrentGridN();
+            const pad = size * PAD_RATIO;
+            const gridSize = size - pad * 2;
+            const cell = gridSize / N;
+
+            // Cuadrícula de guía punteada NxN
+            ctx.save();
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]);
+            for (let i = 0; i <= N; i++) {
+                const pos = pad + i * cell;
+                ctx.beginPath();
+                ctx.moveTo(pos, pad);
+                ctx.lineTo(pos, pad + gridSize);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(pad, pos);
+                ctx.lineTo(pad + gridSize, pos);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // Nodos de intersección de la cuadrícula
+            ctx.fillStyle = '#94a3b8';
+            for (let r = 0; r <= N; r++) {
+                for (let c = 0; c <= N; c++) {
+                    ctx.beginPath();
+                    ctx.arc(pad + c * cell, pad + r * cell, 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            const ex = EXERCISES[currentIndex];
+            const userLines = userDrawings[ex.id][viewName] || {};
+            const solLines = ex.solution[viewName] || {};
+
+            const drawSegment = (key, lineType, color, width) => {
+                const [orient, rStr, cStr] = key.split('_');
+                const r = Number(rStr);
+                const c = Number(cStr);
+
+                let x1, y1, x2, y2;
+                if (orient === 'H') {
+                    x1 = pad + c * cell;
+                    y1 = pad + r * cell;
+                    x2 = pad + (c + 1) * cell;
+                    y2 = y1;
+                } else if (orient === 'V') {
+                    x1 = pad + c * cell;
+                    y1 = pad + r * cell;
+                    x2 = x1;
+                    y2 = pad + (r + 1) * cell;
+                } else {
+                    return;
+                }
+
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = width;
+                ctx.lineCap = 'round';
+                if (lineType === 'dashed') {
+                    ctx.setLineDash([6, 4]);
+                }
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            };
+
+            if (evaluationState) {
+                Object.entries(solLines).forEach(([key, solType]) => {
+                    if (!userLines[key]) {
+                        drawSegment(key, solType, '#fbbf24', 3.8);
+                    }
+                });
+            }
+
+            Object.entries(userLines).forEach(([key, userType]) => {
+                let strokeColor = '#0f172a';
+                if (evaluationState) {
+                    strokeColor = (solLines[key] === userType) ? '#10b981' : '#ef4444';
+                }
+                drawSegment(key, userType, strokeColor, 4);
+            });
+
+            ctx.restore();
+        }
+
+        function renderAllGrids() {
+            renderGrid2D('alzado');
+            renderGrid2D('perfil');
+            renderGrid2D('planta');
+        }
+
+        function getClosestSegmentKey(canvas, clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            const N = getCurrentGridN();
+            const w = rect.width;
+            const pad = w * PAD_RATIO;
+            const gridSize = w - pad * 2;
+            const cell = gridSize / N;
+            const hitThreshold = cell * 0.35;
+
+            let bestKey = null;
+            let minDist = hitThreshold;
+
+            for (let r = 0; r <= N; r++) {
+                const sy = pad + r * cell;
+                for (let c = 0; c < N; c++) {
+                    const dist = pointToSegmentDistance(x, y, pad + c * cell, sy, pad + (c + 1) * cell, sy);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        bestKey = `H_${r}_${c}`;
+                    }
+                }
+            }
+
+            for (let r = 0; r < N; r++) {
+                const sy1 = pad + r * cell;
+                const sy2 = pad + (r + 1) * cell;
+                for (let c = 0; c <= N; c++) {
+                    const sx = pad + c * cell;
+                    const dist = pointToSegmentDistance(x, y, sx, sy1, sx, sy2);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        bestKey = `V_${r}_${c}`;
+                    }
+                }
+            }
+
+            return bestKey;
+        }
+
+        function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+            const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+            if (l2 === 0) return Math.hypot(px - x1, py - y1);
+            let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+        }
+
+        Object.entries(canvases).forEach(([viewName, canvas]) => {
+            let isDrawing = false;
+            let dragAction = null;
+            let lastToggledKey = null;
+
+            canvas.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                const ex = EXERCISES[currentIndex];
+
+                // Bloquear edición si la pieza ya ha sido corregida
+                if (pieceGrades[ex.id].evaluated) {
+                    showToast("Esta pieza ya está corregida y bloqueada.", "warning");
+                    return;
+                }
+
+                const key = getClosestSegmentKey(canvas, e.clientX, e.clientY);
+                if (!key) return;
+
+                isDrawing = true;
+                lastToggledKey = key;
+
+                const lines = userDrawings[ex.id][viewName];
+
+                if (lines[key] === currentTool) {
+                    delete lines[key];
+                    dragAction = 'remove';
+                } else {
+                    lines[key] = currentTool;
+                    dragAction = 'add';
+                }
+                renderGrid2D(viewName);
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if (!isDrawing) return;
+                e.preventDefault();
+                const ex = EXERCISES[currentIndex];
+                if (pieceGrades[ex.id].evaluated) return;
+
+                const key = getClosestSegmentKey(canvas, e.clientX, e.clientY);
+                if (!key || key === lastToggledKey) return;
+
+                lastToggledKey = key;
+                const lines = userDrawings[ex.id][viewName];
+
+                if (dragAction === 'add') lines[key] = currentTool;
+                else delete lines[key];
+                renderGrid2D(viewName);
+            });
+
+            window.addEventListener('pointerup', () => {
+                isDrawing = false;
+                lastToggledKey = null;
+                dragAction = null;
+            });
+        });
+
+        /**
+         * ============================================================================
+         * 6. VISOR ISOMÉTRICO 3D FIJO CON THREE.JS (MALLA 4x4x4 Y PLANOS INCLINADOS)
+         * ============================================================================
+         */
+        let scene, camera, renderer, pieceGroup, arrowGroup;
+        const DEFAULT_CAM = { theta: 0.65, phi: 0.98, radius: 9.2 };
+
+        function init3DViewer() {
+            const container = document.getElementById('canvas-3d-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            scene = new THREE.Scene();
+            const frustumSize = 6.8;
+            const aspect = width / height;
+            camera = new THREE.OrthographicCamera(
+                (frustumSize * aspect) / -2,
+                (frustumSize * aspect) / 2,
+                frustumSize / 2,
+                frustumSize / -2,
+                0.1,
+                100
+            );
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+            const topLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            topLight.position.set(2, 10, 3);
+            scene.add(topLight);
+
+            const frontLight = new THREE.DirectionalLight(0xffffff, 0.25);
+            frontLight.position.set(5, 2, 8);
+            scene.add(frontLight);
+
+            pieceGroup = new THREE.Group();
+            scene.add(pieceGroup);
+
+            arrowGroup = createAlzadoArrow();
+            scene.add(arrowGroup);
+
+            camera.position.x = DEFAULT_CAM.radius * Math.sin(DEFAULT_CAM.phi) * Math.sin(DEFAULT_CAM.theta);
+            camera.position.y = DEFAULT_CAM.radius * Math.cos(DEFAULT_CAM.phi);
+            camera.position.z = DEFAULT_CAM.radius * Math.sin(DEFAULT_CAM.phi) * Math.cos(DEFAULT_CAM.theta);
+            camera.lookAt(0, -0.1, 0.2);
+
+            window.addEventListener('resize', () => {
+                if (!container) return;
+                const w = container.clientWidth;
+                const h = container.clientHeight;
+                const asp = w / h;
+                camera.left = (-frustumSize * asp) / 2;
+                camera.right = (frustumSize * asp) / 2;
+                camera.top = frustumSize / 2;
+                camera.bottom = -frustumSize / 2;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+                renderAllGrids();
+            });
+
+            animate3D();
+        }
+
+        function createAlzadoArrow() {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.3 });
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x064e3b, linewidth: 2 });
+
+            const shape = new THREE.Shape();
+            shape.moveTo(0, 0.55);
+            shape.lineTo(-0.38, 0.08);
+            shape.lineTo(-0.16, 0.08);
+            shape.lineTo(-0.16, -0.55);
+            shape.lineTo(0.16, -0.55);
+            shape.lineTo(0.16, 0.08);
+            shape.lineTo(0.38, 0.08);
+            shape.closePath();
+
+            const geom = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false });
+            geom.rotateX(-Math.PI / 2);
+
+            group.add(new THREE.Mesh(geom, mat));
+            group.add(new THREE.LineSegments(new THREE.EdgesGeometry(geom), edgeMat));
+            group.position.set(0.3, -1.8, 2.75);
+            return group;
+        }
+
+        function build3DPiece(poly) {
+            while (pieceGroup.children.length > 0) {
+                pieceGroup.remove(pieceGroup.children[0]);
+            }
+
+            const N = poly.gridSize;
+            const half = N / 2;
+            const scaleFactor = 3.6 / N; // Escala visual uniforme para piezas 3x3 y 4x4
+
+            pieceGroup.scale.set(scaleFactor, scaleFactor, scaleFactor);
+            arrowGroup.position.set(0.25, -1.8, 2.65);
+
+            const boxMat = new THREE.MeshStandardMaterial({
+                color: 0xf8fafc,
+                roughness: 0.75,
+                metalness: 0.02,
+                polygonOffset: true,
+                polygonOffsetFactor: 1,
+                polygonOffsetUnits: 1
+            });
+
+            const solidEdgeMat = new THREE.LineBasicMaterial({ color: 0x0f172a, linewidth: 2 });
+            const gridEdgeMat = new THREE.LineBasicMaterial({ color: 0x94a3b8, linewidth: 1 });
+
+            // Renderizar la pieza a partir de sus vóxeles NxNxN para garantizar aristas y malla 1x1 limpias
+            const voxelGeom = new THREE.BoxGeometry(1, 1, 1);
+            const voxelEdges = new THREE.EdgesGeometry(voxelGeom);
+
+            for (let x = 0; x < N; x++) {
+                for (let y = 0; y < N; y++) {
+                    for (let z = 0; z < N; z++) {
+                        if (!poly.vox[x][y][z]) continue;
+                        const mesh = new THREE.Mesh(voxelGeom, boxMat);
+                        mesh.position.set(x - half + 0.5, y - half + 0.5, z - half + 0.5);
+                        pieceGroup.add(mesh);
+
+                        const gridLines = new THREE.LineSegments(voxelEdges, gridEdgeMat);
+                        gridLines.position.copy(mesh.position);
+                        pieceGroup.add(gridLines);
+                    }
+                }
+            }
+
+            // Resaltar con trazo oscuro las aristas reales exteriores e interiores de la pieza
+            const edgeSegments = [];
+            const isFilled = (x, y, z) => x >= 0 && x < N && y >= 0 && y < N && z >= 0 && z < N && poly.vox[x][y][z];
+
+            // Aristas paralelas a X
+            for (let x = 0; x < N; x++) {
+                for (let y = 0; y <= N; y++) {
+                    for (let z = 0; z <= N; z++) {
+                        const a = isFilled(x, y - 1, z - 1);
+                        const b = isFilled(x, y, z - 1);
+                        const c = isFilled(x, y - 1, z);
+                        const d = isFilled(x, y, z);
+                        const count = (a?1:0) + (b?1:0) + (c?1:0) + (d?1:0);
+                        if (count === 1 || count === 3 || (a === d && b === c && a !== b)) {
+                            edgeSegments.push(x - half, y - half, z - half, x + 1 - half, y - half, z - half);
+                        }
+                    }
+                }
+            }
+            // Aristas paralelas a Y
+            for (let y = 0; y < N; y++) {
+                for (let x = 0; x <= N; x++) {
+                    for (let z = 0; z <= N; z++) {
+                        const a = isFilled(x - 1, y, z - 1);
+                        const b = isFilled(x, y, z - 1);
+                        const c = isFilled(x - 1, y, z);
+                        const d = isFilled(x, y, z);
+                        const count = (a?1:0) + (b?1:0) + (c?1:0) + (d?1:0);
+                        if (count === 1 || count === 3 || (a === d && b === c && a !== b)) {
+                            edgeSegments.push(x - half, y - half, z - half, x - half, y + 1 - half, z - half);
+                        }
+                    }
+                }
+            }
+            // Aristas paralelas a Z
+            for (let z = 0; z < N; z++) {
+                for (let x = 0; x <= N; x++) {
+                    for (let y = 0; y <= N; y++) {
+                        const a = isFilled(x - 1, y - 1, z);
+                        const b = isFilled(x, y - 1, z);
+                        const c = isFilled(x - 1, y, z);
+                        const d = isFilled(x, y, z);
+                        const count = (a?1:0) + (b?1:0) + (c?1:0) + (d?1:0);
+                        if (count === 1 || count === 3 || (a === d && b === c && a !== b)) {
+                            edgeSegments.push(x - half, y - half, z - half, x - half, y - half, z + 1 - half);
+                        }
+                    }
+                }
+            }
+
+            if (edgeSegments.length > 0) {
+                const strongGeom = new THREE.BufferGeometry();
+                strongGeom.setAttribute('position', new THREE.Float32BufferAttribute(edgeSegments, 3));
+                pieceGroup.add(new THREE.LineSegments(strongGeom, solidEdgeMat));
+            }
+        }
+
+        function animate3D() {
+            requestAnimationFrame(animate3D);
+            renderer.render(scene, camera);
+        }
+
+        /**
+         * ============================================================================
+         * 7. MOTOR DE EVALUACIÓN Y PUNTUACIÓN AUTOMÁTICA (0 A 10 POR PIEZA Y VISTA)
+         * ============================================================================
+         */
+        function evaluateExerciseById(exId, silent = false) {
+            // Si ya fue corregida anteriormente, no recalcular ni desbloquear
+            if (pieceGrades[exId].evaluated) {
+                if (!silent) {
+                    evaluationState = pieceResultsCache[exId];
+                    updateLockUI();
+                    updateStatusBadges();
+                    renderAllGrids();
+                }
+                return;
+            }
+
+            const ex = EXERCISES.find(e => e.id === exId);
+            const views = ['alzado', 'perfil', 'planta'];
+            const results = {};
+            const viewScores = {};
+            let finalTotal = 0;
+
+            views.forEach((view, idx) => {
+                const sol = ex.solution[view] || {};
+                const usr = userDrawings[ex.id][view] || {};
+                const allKeys = new Set([...Object.keys(sol), ...Object.keys(usr)]);
+
+                let correctCount = 0;
+                let totalExpected = Math.max(Object.keys(sol).length, 1);
+
+                allKeys.forEach(k => {
+                    if (sol[k] && usr[k] === sol[k]) {
+                        correctCount++;
+                    }
+                });
+
+                const maxViewPts = idx < 2 ? 3.33 : 3.34;
+                const rawScore = (correctCount / totalExpected) * maxViewPts;
+                const extraStrokes = Object.keys(usr).filter(k => !sol[k]).length;
+                const penalty = extraStrokes * (maxViewPts * 0.15);
+                const viewScore = Math.max(0, +(rawScore - penalty).toFixed(2));
+
+                const isExact = (
+                    Object.keys(sol).length === Object.keys(usr).length &&
+                    Object.keys(sol).every(k => usr[k] === sol[k])
+                );
+
+                results[view] = { ok: isExact };
+                viewScores[view] = isExact ? maxViewPts : viewScore;
+                finalTotal += viewScores[view];
+            });
+
+            finalTotal = Math.min(10, +finalTotal.toFixed(2));
+
+            pieceGrades[ex.id] = {
+                evaluated: true,
+                alzado: results.alzado.ok ? 3.33 : viewScores.alzado,
+                perfil: results.perfil.ok ? 3.33 : viewScores.perfil,
+                planta: results.planta.ok ? 3.34 : viewScores.planta,
+                total: finalTotal
+            };
+            pieceResultsCache[ex.id] = results;
+
+            if (!silent) {
+                evaluationState = results;
+                updateLockUI();
+                updateStatusBadges();
+                updateNavigationUI();
+                renderAllGrids();
+                syncStudentProgressToGoogleSheets();
+
+                if (finalTotal === 10) {
+                    showToast(`¡Perfecto! Pieza ${ex.id}: 10,00 / 10 pts. Nota enviada al profesor.`, "success");
+                } else {
+                    showToast(`Pieza ${ex.id} evaluada: ${finalTotal.toFixed(2)} / 10 pts. Nota enviada al profesor.`, "warning");
+                }
+            }
+        }
+
+        function updateGlobalGradeDisplay() {
+            const sum = Object.values(pieceGrades).reduce((acc, g) => acc + g.total, 0);
+            const avg = sum / EXERCISES.length;
+            document.getElementById('global-grade-badge').textContent = `${avg.toFixed(2)} / 10`;
+        }
+
+        function updateStatusBadges() {
+            const legend = document.getElementById('legend-errors');
+            const ex = EXERCISES[currentIndex];
+            const grade = pieceGrades[ex.id];
+            const scorePill = document.getElementById('piece-score-pill');
+
+            if (grade.evaluated) {
+                scorePill.textContent = `Nota: ${grade.total.toFixed(2)} / 10`;
+                scorePill.className = grade.total >= 5
+                    ? 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-rose-50 text-rose-700 border border-rose-200';
+            } else {
+                scorePill.textContent = 'Sin evaluar';
+                scorePill.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-slate-100 text-slate-600 border border-slate-200';
+            }
+
+            ['alzado', 'perfil', 'planta'].forEach(view => {
+                const badge = document.getElementById(`status-${view}`);
+                if (!evaluationState) {
+                    badge.textContent = '';
+                    badge.className = 'text-xs font-bold';
+                    return;
+                }
+                const res = evaluationState[view];
+                if (res.ok) {
+                    badge.textContent = '✓ 3,33 pts';
+                    badge.className = 'text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md';
+                } else {
+                    badge.textContent = `✗ ${grade[view].toFixed(2)} pts`;
+                    badge.className = 'text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md';
+                }
+            });
+
+            if (evaluationState && (!evaluationState.alzado.ok || !evaluationState.perfil.ok || !evaluationState.planta.ok)) {
+                legend.classList.remove('hidden');
+            } else {
+                legend.classList.add('hidden');
+            }
+        }
+
+        function updateLockUI() {
+            const ex = EXERCISES[currentIndex];
+            const isLocked = pieceGrades[ex.id].evaluated;
+
+            const btnClear = document.getElementById('btn-clear');
+            const btnCheck = document.getElementById('btn-check');
+            const lockNotice = document.getElementById('lock-notice');
+
+            btnClear.disabled = isLocked;
+            btnClear.classList.toggle('opacity-40', isLocked);
+            btnClear.classList.toggle('cursor-not-allowed', isLocked);
+
+            btnCheck.disabled = isLocked;
+            btnCheck.innerHTML = isLocked
+                ? `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg> Pieza Corregida`
+                : `<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Corregir y Puntuar Pieza`;
+
+            if (isLocked) {
+                lockNotice.classList.remove('hidden');
+                lockNotice.classList.add('flex');
+            } else {
+                lockNotice.classList.add('hidden');
+                lockNotice.classList.remove('flex');
+            }
+
+            Object.values(canvases).forEach(canvas => {
+                canvas.style.cursor = isLocked ? 'not-allowed' : 'crosshair';
+            });
+        }
+
+        function loadExercise(index) {
+            currentIndex = index;
+            const ex = EXERCISES[currentIndex];
+            evaluationState = pieceGrades[ex.id].evaluated ? pieceResultsCache[ex.id] : null;
+
+            document.getElementById('exercise-badge').textContent = `Pieza ${ex.id} de 24 • Malla ${ex.gridSize}×${ex.gridSize}`;
+            document.getElementById('exercise-title').textContent = ex.title;
+            document.getElementById('mesh-subtitle').innerHTML = `La <span class="text-emerald-600 font-bold">flecha verde</span> señala el Alzado • Malla ${ex.gridSize}×${ex.gridSize}×${ex.gridSize}`;
+
+            build3DPiece(ex.poly);
+            updateLockUI();
+            updateStatusBadges();
+            updateNavigationUI();
+            renderAllGrids();
+        }
+
+        function updateNavigationUI() {
+            const piecePills = document.getElementById('piece-pills');
+            piecePills.innerHTML = '';
+
+            EXERCISES.forEach((item, idx) => {
+                const isSelected = idx === currentIndex;
+                const g = pieceGrades[item.id];
+                const hasStrokes = Object.keys(userDrawings[item.id].alzado).length > 0 ||
+                                   Object.keys(userDrawings[item.id].perfil).length > 0 ||
+                                   Object.keys(userDrawings[item.id].planta).length > 0;
+
+                const pill = document.createElement('button');
+                let styleClass = 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100';
+                if (isSelected) {
+                    styleClass = 'bg-slate-900 text-white border-slate-900 shadow-sm';
+                } else if (g.evaluated && g.total === 10) {
+                    styleClass = 'bg-emerald-50 text-emerald-700 border-emerald-300 font-extrabold';
+                } else if (g.evaluated) {
+                    styleClass = 'bg-amber-50 text-amber-800 border-amber-300 font-extrabold';
+                } else if (hasStrokes) {
+                    styleClass = 'bg-indigo-50 text-indigo-700 border-indigo-200';
+                }
+
+                pill.className = `w-8 h-8 rounded-lg text-xs font-bold flex items-center justify-center transition border ${styleClass}`;
+                pill.textContent = item.id;
+                pill.title = `${item.title}${g.evaluated ? ` (Nota: ${g.total.toFixed(2)})` : ''}`;
+                pill.onclick = () => loadExercise(idx);
+                piecePills.appendChild(pill);
+            });
+
+            document.getElementById('btn-prev').disabled = currentIndex === 0;
+            document.getElementById('btn-next').disabled = currentIndex === EXERCISES.length - 1;
+            updateGlobalGradeDisplay();
+        }
+
+        /**
+         * ============================================================================
+         * 8. BOLETÍN DE CALIFICACIONES PARA EL PROFESOR / ALUMNO
+         * ============================================================================
+         */
+        function openReportModal() {
+            const studentName = document.getElementById('student-name').value.trim() || 'Sin especificar';
+            document.getElementById('report-student-title').textContent = `Alumno/a: ${studentName}`;
+
+            const tbody = document.getElementById('report-table-body');
+            tbody.innerHTML = '';
+
+            let totalSum = 0;
+            let evaluatedCount = 0;
+            let perfectCount = 0;
+            let sumAlzado = 0, sumPerfil = 0, sumPlanta = 0;
+
+            EXERCISES.forEach(ex => {
+                const g = pieceGrades[ex.id];
+                if (g.evaluated) {
+                    evaluatedCount++;
+                    totalSum += g.total;
+                    sumAlzado += g.alzado;
+                    sumPerfil += g.perfil;
+                    sumPlanta += g.planta;
+                    if (g.total === 10) perfectCount++;
+                }
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50';
+                tr.innerHTML = `
+                    <td class="py-2.5 px-4 font-bold text-slate-700">${ex.id}</td>
+                    <td class="py-2.5 px-4 text-slate-600">${ex.title}</td>
+                    <td class="py-2.5 px-4 text-center font-semibold ${g.evaluated ? (g.alzado >= 3.3 ? 'text-emerald-600' : 'text-rose-600') : 'text-slate-400'}">
+                        ${g.evaluated ? g.alzado.toFixed(2) : '—'}
+                    </td>
+                    <td class="py-2.5 px-4 text-center font-semibold ${g.evaluated ? (g.perfil >= 3.3 ? 'text-emerald-600' : 'text-rose-600') : 'text-slate-400'}">
+                        ${g.evaluated ? g.perfil.toFixed(2) : '—'}
+                    </td>
+                    <td class="py-2.5 px-4 text-center font-semibold ${g.evaluated ? (g.planta >= 3.3 ? 'text-emerald-600' : 'text-rose-600') : 'text-slate-400'}">
+                        ${g.evaluated ? g.planta.toFixed(2) : '—'}
+                    </td>
+                    <td class="py-2.5 px-4 text-right font-extrabold ${g.evaluated ? (g.total >= 5 ? 'text-emerald-700' : 'text-rose-700') : 'text-slate-400'}">
+                        ${g.evaluated ? g.total.toFixed(2) + ' / 10' : 'Pendiente'}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            const finalAvg = totalSum / EXERCISES.length;
+            document.getElementById('report-final-grade').textContent = `${finalAvg.toFixed(2)} / 10`;
+            document.getElementById('stat-evaluated').textContent = `${evaluatedCount} / 24`;
+            document.getElementById('stat-perfect').textContent = `${perfectCount}`;
+
+            const avgA = (sumAlzado / EXERCISES.length).toFixed(2);
+            const avgPe = (sumPerfil / EXERCISES.length).toFixed(2);
+            const avgPl = (sumPlanta / EXERCISES.length).toFixed(2);
+            document.getElementById('stat-views-avg').textContent = `${avgA} / ${avgPe} / ${avgPl}`;
+
+            const statusEl = document.getElementById('stat-status');
+            if (evaluatedCount < 24) {
+                statusEl.textContent = 'En progreso';
+                statusEl.className = 'text-base font-extrabold text-amber-800 mt-0.5';
+            } else if (finalAvg >= 5) {
+                statusEl.textContent = 'APROBADO';
+                statusEl.className = 'text-base font-extrabold text-emerald-700 mt-0.5';
+            } else {
+                statusEl.textContent = 'SUSPENSO';
+                statusEl.className = 'text-base font-extrabold text-rose-700 mt-0.5';
+            }
+
+            const modal = document.getElementById('report-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeReportModal() {
+            const modal = document.getElementById('report-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                warning: 'bg-amber-600 text-white border-amber-700',
+                info: 'bg-slate-800 text-white border-slate-900'
+            };
+            toast.className = `toast-enter px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold flex items-center gap-2 max-w-sm ${colors[type]}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3200);
+        }
+
+        // Eventos de botones
+        document.getElementById('tool-solid').addEventListener('click', () => {
+            currentTool = 'solid';
+            document.getElementById('tool-solid').className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition bg-slate-900 text-white shadow-sm';
+            document.getElementById('tool-dashed').className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+        });
+
+        document.getElementById('tool-dashed').addEventListener('click', () => {
+            currentTool = 'dashed';
+            document.getElementById('tool-dashed').className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition bg-slate-900 text-white shadow-sm';
+            document.getElementById('tool-solid').className = 'px-3 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+        });
+
+        document.getElementById('btn-clear').addEventListener('click', () => {
+            const ex = EXERCISES[currentIndex];
+            if (pieceGrades[ex.id].evaluated) {
+                showToast("No se puede limpiar una pieza ya corregida.", "warning");
+                return;
+            }
+            userDrawings[ex.id] = { alzado: {}, perfil: {}, planta: {} };
+            evaluationState = null;
+            updateStatusBadges();
+            updateNavigationUI();
+            renderAllGrids();
+        });
+
+        document.getElementById('btn-check').addEventListener('click', () => {
+            const studentName = document.getElementById('student-name').value.trim();
+            if (!studentName) {
+                showToast("Escribe tu nombre y apellidos arriba antes de corregir la pieza.", "warning");
+                document.getElementById('student-name').focus();
+                return;
+            }
+            evaluateExerciseById(EXERCISES[currentIndex].id, false);
+        });
+
+        document.getElementById('btn-prev').addEventListener('click', () => {
+            if (currentIndex > 0) loadExercise(currentIndex - 1);
+        });
+
+        document.getElementById('btn-next').addEventListener('click', () => {
+            if (currentIndex < EXERCISES.length - 1) loadExercise(currentIndex + 1);
+        });
+
+        document.getElementById('btn-report').addEventListener('click', openReportModal);
+        document.getElementById('btn-close-report').addEventListener('click', closeReportModal);
+        document.getElementById('btn-close-report-2').addEventListener('click', closeReportModal);
+
+        document.getElementById('btn-grade-all').addEventListener('click', () => {
+            const studentName = document.getElementById('student-name').value.trim();
+            if (!studentName) {
+                showToast("Escribe tu nombre y apellidos antes de corregir todas las piezas.", "warning");
+                document.getElementById('student-name').focus();
+                return;
+            }
+            EXERCISES.forEach(ex => evaluateExerciseById(ex.id, true));
+            evaluateExerciseById(EXERCISES[currentIndex].id, false);
+            updateNavigationUI();
+            openReportModal();
+        });
+
+        window.onload = function () {
+            init3DViewer();
+            loadExercise(0);
+        };
+    </script>
+</body>
+</html>
